@@ -173,12 +173,12 @@ region only), `full` (keyframe, forced on URL change and every 8 steps).
 | Veil pipeline in real Chromium (Tesseract + face-api + NER + rules) | `bench/veil_harness.html`, 200 rendered pages, numbers below |
 | On-device NER (Transformers.js + ONNX Runtime Web, int8, 9.7 MB) | runs on WASM-SIMD; WebGPU is probed and rejected when its output is wrong (int8 on the WebGPU EP returns noise — measured) |
 | PII rules + Verhoeff/Luhn, fail-closed bands | `node bench/run_rules.js` → recall 1.0 on the 200-page text channel |
-| Server: signing, schema-constrained decoding, no-op adjudication, veil check, Redis store, Postgres audit | `cd server && python -m pytest -q` → 12 passed |
+| Server: signing, schema-constrained decoding, no-op adjudication, veil check, Redis store, Postgres audit | `cd server && python -m pytest -q` → 14 passed |
 | Firefox build | `node scripts/build-firefox.js`, `web-ext lint` → 0 errors |
 
 ### Measured (bench/veil_harness.html, OCR channel, 1280×720 synthetic forms)
 
-| Metric (deck target) | Measured | Notes |
+| Metric (target) | Measured | Notes |
 |---|---|---|
 | PII recall (≥ 0.95) | **0.949** (1,036 / 1,092 fields), identical before/after the latency work | AADHAAR 0.96, PAN 0.96, PHONE 0.95, IFSC 0.95, UPI 0.95, EMAIL 0.96, NAME 0.91. 45 of the 56 misses sit on the 8 pages where tinyFaceDetector fires on the form: the merged face box drags the field's IoU under 0.5. The earlier 0.985 does not reproduce at b0c83b4 |
 | Precision | 0.990 | |
@@ -221,11 +221,11 @@ the tab, so read the per-stage `timings` (OCR is the dominant cost).
    multi-step task on a live site has not been scored.
 2. **English OCR only** (`eng.traineddata`). Devanagari/Tamil/Bengali PII is
    invisible to the text channel.
-3. **Model choices differ from the idea deck.** OCR is Tesseract (not
+3. **Model choices differ from the original plan.** OCR is Tesseract (not
    PP-OCRv4) and faces are face-api's tinyFaceDetector (not YOLOv8n-face):
    both work and are measured; swapping needs a labelled face set to justify
    it. No screen-state ViT is used — no pretrained model exists for that
-   task and the deck rules out training from scratch.
+   task, and training one from scratch was out of scope.
 4. **Face recall is unmeasured** — there is no labelled face set in `bench/`.
 5. **No formal privacy guarantee.** Redaction is checked against our own
    detectors; a stronger OCR or a human might recover more.
@@ -354,10 +354,10 @@ same action 3x with no change     repeated_noop
 | `tesseract-core.wasm.js: 0 bytes` | lives in a **different npm package**, `tesseract.js-core` | `fetch-libs.ps1` |
 | files created with 0 bytes | in PowerShell `curl` aliases `Invoke-WebRequest`; `-L`/`-o` don't parse | use the script |
 | `face_detection_failed: Failed to fetch` | `tinyFaceDetector` has one shard; downloading `shard2` saved a 404 page | `fetch-libs.ps1` |
-| wasm won't compile, no clear error | missing `'wasm-unsafe-eval'` in CSP | §6 step 2 |
+| wasm won't compile, no clear error | missing `'wasm-unsafe-eval'` in CSP | `content_security_policy` in `extension/manifest.json` |
 | `preflight server 404` | extension polls `/healthz`, server only had `/health` | alias added in `main.py` |
 | `Error loading ASGI app: "main"` | uvicorn run from the wrong cwd | `cd server` first |
-| server calls itself as the VLM | brain and default `VLM_BASE` both on :8000 | separate ports, §6 step 5 |
+| server calls itself as the VLM | brain and default `VLM_BASE` both on :8000 | separate ports, §6 step 3 |
 | trace repeats every 2s | panel re-rendered its whole buffer per poll | `panel.js` id dedup |
 | Aadhaar transmitted in the clear | three rules, three independent misses | `pii.hardening.js` |
 | `faces destroyed 0` next to a face failure | "0" and "unknown" conflated | `opaqueFallbackBoxes()` |
@@ -381,7 +381,7 @@ same action 3x with no change     repeated_noop
 
 | key | default | meaning |
 |---|---|---|
-| `egressMaxEdge` | 1536 | long edge of the transmitted frame |
+| `egressMaxEdge` | 1024 | long edge of the transmitted frame |
 | `ocrMaxEdge` | 3000 | OCR resolution (accuracy is resolution-bound) |
 | `ocrConfFloor` | 55 → 70 → 82 | *raising this increases redaction* |
 | `redactionPad` | 4 | dilation, device px |
